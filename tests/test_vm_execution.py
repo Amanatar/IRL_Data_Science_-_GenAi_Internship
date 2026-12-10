@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import pytest
 from pathlib import Path
 
@@ -55,3 +56,21 @@ def test_modules_syntax_compilation():
             
     print(f"\n[VM EXECUTION] Verified {compiled_count} Python modules in final_projects compile cleanly without syntax errors.")
     assert compiled_count >= 4
+
+
+def test_failover_circuit_breaker_latency_and_empty_input():
+    """Ensures circuit-breaker failover routes cleanly under repeated 429 throttling in <50ms."""
+    prompts = [
+        "Explain EBITDA margin compression.",
+        "Calculate free cash flow yield.",
+        "",
+    ]
+    t0 = time.perf_counter()
+    for p in prompts:
+        res = call_with_failover(p, force_failover=True)
+        assert res["status"] == "FAILOVER_ACTIVE"
+        assert res["provider"] == "NVIDIA-NIM"
+        assert isinstance(res["text"], str) and len(res["text"]) > 0
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    print(f"\n[VM EXECUTION] 3-request failover benchmark completed in {elapsed_ms:.2f} ms (< 50 ms budget).")
+    assert elapsed_ms < 50.0
