@@ -8,7 +8,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "finadvisor_ai"))
 sys.path.insert(0, str(REPO_ROOT / "MLOPS_task_1"))
 
-from chatbot_engine import call_with_failover
+from chatbot_engine import ProviderCircuitBreaker, call_with_failover
 from app import clean_text, model, vectorizer
 
 def test_circuit_breaker_failover():
@@ -74,3 +74,33 @@ def test_failover_circuit_breaker_latency_and_empty_input():
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     print(f"\n[VM EXECUTION] 3-request failover benchmark completed in {elapsed_ms:.2f} ms (< 50 ms budget).")
     assert elapsed_ms < 50.0
+
+
+def test_stateful_circuit_breaker_transitions_and_live_nim_hook(monkeypatch):
+    """Verifies CLOSED -> OPEN -> HALF_OPEN -> CLOSED state machine and live NVIDIA NIM call path."""
+    cb = ProviderCircuitBreaker(failure_threshold=2, recovery_timeout_s=10.0)
+    assert cb.state == "CLOSED" and cb.allow_primary(now=0.0)
+
+    assert cb.record_failure(now=1.0) == "CLOSED"
+    assert cb.record_failure(now=2.0) == "OPEN"
+    assert cb.allow_primary(now=5.0) is False  # cooldown active
+    assert cb.allow_primary(now=13.0) is True  # cooldown elapsed -> probe allowed
+    assert cb.state == "HALF_OPEN"
+    cb.record_success()
+    assert cb.state == "CLOSED"
+
+    import chatbot_engine as ce
+
+    captured = {}
+
+    def _fake_nim(msg, key):
+        captured["msg"] = msg
+        captured["key"] = key
+        return "Live NIM Llama 3.1 70B answer"
+
+    monkeypatch.setattr(ce, "_call_nvidia_nim", _fake_nim)
+    res = ce.call_with_failover("Explain ROE", force_failover=True, breaker=cb, nvidia_api_key="nvapi-test")
+    assert res["status"] == "FAILOVER_LIVE"
+    assert res["provider"] == "NVIDIA-NIM"
+    assert captured["msg"] == "Explain ROE" and "Live NIM" in res["text"]
+

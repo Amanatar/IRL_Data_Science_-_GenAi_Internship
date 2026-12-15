@@ -18,7 +18,7 @@ End-to-end production AI applications and MLOps pipelines developed during the D
 ## Shipped Systems & Architecture
 
 ### 1. FinWiser: Financial Intelligence Assistant (`finadvisor_ai/`)
-- **Real-Time Dual-LLM Circuit Breaker:** Connects to Google Gemini API as primary engine and automatically falls back to NVIDIA NIM (Kimi 2 Thinker) with zero downtime when rate limits or API latency spikes occur.
+- **Stateful Dual-LLM Circuit Breaker:** Connects to Google Gemini API (`gemini-2.0-flash-lite`) via a thread-safe `CLOSED / OPEN / HALF_OPEN` state machine (`ProviderCircuitBreaker`) and routes HTTP 429 rate-limit bursts to **NVIDIA NIM (`meta/llama-3.1-70b-instruct`)** over `integrate.api.nvidia.com/v1` with zero session loss.
 - **Run Command:**
   ```bash
   cd finadvisor_ai
@@ -42,7 +42,7 @@ End-to-end production AI applications and MLOps pipelines developed during the D
   streamlit run app.py
   ```
 
-### 4. Flipkart Customer Sentiment Classifier & MLflow Registry (`Machine Learning/`)
+### 4. Flipkart Customer Sentiment Classifier & MLflow Registry (`MLOPS_task_1/`)
 - **Systematic Model Sweeps:** Evaluated 5 classification baselines (Logistic Regression, Naive Bayes, Linear SVM, Random Forest, Gradient Boosting) on e-commerce sentiment with centralized MLflow experiment tracking, shipped as a lightweight Flask service.
 
 ---
